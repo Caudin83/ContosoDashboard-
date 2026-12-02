@@ -1,12 +1,26 @@
 # Feature Specification: Document Upload and Management
 
-**Feature Branch**: `main` (existing branch; no branch-creation hook configured)
+**Feature Branch**: `001-document-management`
 **Feature Directory**: `specs/001-document-management`
 **Created**: 2026-12-01
 **Status**: Draft - quality validated; ready for planning
 **Input**: `/speckit.specify --file StakeholderDocs/document-upload-and-management-feature.md`
 **Source**: [Stakeholder requirements](../../StakeholderDocs/document-upload-and-management-feature.md)
 **Governance**: [Constitution v1.0.0](../../.specify/memory/constitution.md)
+
+## Clarifications
+
+### Session 2026-12-01
+
+- Q: What happens when a document operation succeeds but its notifications fail?
+  A: Preserve the completed upload or share, show success with a notification warning,
+  and automatically retry pending recipients without duplicating notifications.
+- Q: How are simultaneous changes to the same document resolved?
+  A: The first valid change succeeds; stale metadata edits, replacements, and deletions
+  are rejected with a conflict message requiring reload before an explicit retry.
+- Q: What happens to access when confirmed deletion cannot remove the physical file?
+  A: Block access immediately, show deletion as pending with an error, and retry
+  automatically until physical removal succeeds; no recovery or trash is offered.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -36,6 +50,9 @@ and download an identical copy without creating a project or a share.
 5. **Given** a failed or interrupted save, **When** the owner checks My Documents,
    **Then** no successful document points to missing content and retrying does not
    overwrite another document.
+6. **Given** a project upload that is saved successfully, **When** notification delivery
+   fails, **Then** the upload succeeds with a notification warning and undelivered
+   notices are retried without duplicating notices already delivered.
 
 ---
 
@@ -94,6 +111,14 @@ for an owner, department Team Lead, project Project Manager, administrator, and 
    removed and is unavailable from lists, previews, downloads, shares, and task links.
 5. **Given** a read-only recipient or unrelated employee, **When** they attempt an edit,
    replacement, deletion, or share, **Then** the action is denied.
+6. **Given** two managers working from the same document revision, **When** one saves
+   an edit, replacement, or deletion before the other submits, **Then** the second
+   operation is rejected as a conflict without changing the first result; the user
+   must reload before explicitly retrying.
+7. **Given** a valid confirmed deletion, **When** physical removal fails, **Then** all
+   document access is blocked, the initiating user sees a pending-deletion status
+   and an actionable error, and automatic retries continue after application restart.
+   Completion is reported only after file removal and reference cleanup succeed.
 
 ---
 
@@ -119,6 +144,10 @@ user and a department, then verify recipients' read-only access and notification
    **Then** no duplicate share or duplicate notification is created.
 4. **Given** a manager who is not the owner, **When** they attempt to grant access,
    **Then** sharing is denied even if they can otherwise manage the document.
+5. **Given** a successfully created share, **When** notification delivery fails,
+   **Then** the grant remains effective, the owner sees success with a notification
+   warning, and only pending deliveries are retried. A retry for a deleted document
+   or a recipient who has lost access is suppressed.
 
 ---
 
@@ -183,16 +212,24 @@ reports as an administrator and compare their totals with the recorded activity.
 - Interrupted uploads, exhausted disk space, and failed metadata saves do not report
   success or leave accessible incomplete documents; cleanup failures are recorded.
 - A simulated scan error blocks completion rather than silently bypassing the check.
+- Failed notification delivery after a successful upload or share preserves the
+  document and access grants, shows a notification warning, and retries pending
+  recipients automatically without repeating successful deliveries.
 - Department changes and project-membership removal affect subsequent permission checks;
   an independent ownership, role, or explicit share grant can still authorize access.
 - Explicit sharing does not disclose unrelated project or task information.
 - Deleted documents and stale notification links show a clear unavailable/access-denied
   message without disclosing previously accessible content.
+- A confirmed deletion awaiting physical cleanup is inaccessible even to its owner
+  and administrators. Only a minimal operation status remains visible to the initiator
+  and administrators; retries survive restart and never restore access.
 - Replacement preserves the previous file until the new file is successfully accepted.
 - Empty results, invalid date ranges, failed previews, and unavailable files show
   actionable messages rather than blank pages or false success.
-- Concurrent updates or deletion during another operation must not silently overwrite
-  a completed change or return partial content as a successful download.
+- Concurrent metadata edits, replacements, and deletions accept the first valid
+  change and reject operations based on the previous revision. A rejected operation
+  leaves current content unchanged and asks the user to reload before retrying.
+  Concurrent content changes MUST NOT return partial content as a successful download.
 
 ## Requirements *(mandatory)*
 
@@ -227,7 +264,7 @@ reports as an administrator and compare their totals with the recorded activity.
 
 #### Access Policy
 
-- **FR-009**: Read access MUST be granted to the owner, current members of the associated
+- **FR-009**: For active documents, read access MUST be granted to the owner, current members of the associated
   project, Team Leads in the owner's current department, Project Managers responsible
   for the associated project, administrators, and explicit user/department recipients.
   No other authenticated user has access by default.
@@ -262,12 +299,25 @@ reports as an administrator and compare their totals with the recorded activity.
   previews MUST offer download; preview failures MUST not prevent authorized download.
 - **FR-018**: Authorized managers MUST be able to edit title, description, category,
   and tags without changing ownership or project association.
+  Metadata edits, replacements, and deletions MUST reject a request based on an
+  outdated document revision with a clear conflict message. The first valid change
+  MUST be preserved; no automatic overwrite or automatic mutation retry is permitted.
+  The user MUST reload current state before explicitly submitting another attempt.
 - **FR-019**: Replacement MUST apply the upload validation and simulated-check rules,
   update current file information, and preserve the document identity, owner, original
   upload date, shares, and task links. Failed replacement MUST preserve prior content.
 - **FR-020**: Deletion MUST require confirmation and permanently remove file contents
-  and active document references. Failure MUST be reported, not presented as completed.
-  Minimal activity records MAY remain; no recoverable file history or trash is provided.
+  and active document references. Once an authorized, current-revision deletion request
+  is accepted, the document MUST become inaccessible to every user, including owners
+  and administrators, and be excluded from document lists, search, task links, recent
+  documents, and dashboard counts. A physical-removal or reference-cleanup failure
+  MUST show a pending-deletion status and actionable error to the initiator rather
+  than completed deletion. Pending cleanup MUST survive restart and retry automatically
+  until complete. The initiator and administrators MAY view minimal operation status,
+  but MUST NOT retrieve file content or restore the document. Completion MUST be
+  reported only after content removal and active-reference cleanup both succeed.
+  Minimal activity records MAY remain; this temporary cleanup state is not recoverable
+  file history, soft-delete recovery, or a trash feature.
 
 #### Sharing and Integration
 
@@ -276,7 +326,8 @@ reports as an administrator and compare their totals with the recorded activity.
   NOT grant project membership, task access, management rights, or resharing rights.
 - **FR-022**: Each newly created share MUST generate one in-app notification per
   distinct recipient, excluding the sharer; overlapping user and department grants in
-  the same action MUST NOT duplicate notifications. Repeating an existing grant is a no-op.
+  the same action MUST NOT duplicate notifications. Repeating an existing grant MUST
+  NOT create another grant or notification, but MUST NOT cancel pending delivery retries.
 - **FR-023**: Authorized task editors who may contribute to its project MUST be able to
   upload from task details or attach an accessible document already in the same project.
   Task uploads MUST inherit the project and task association. Duplicate links MUST
@@ -285,6 +336,11 @@ reports as an administrator and compare their totals with the recorded activity.
   A document share alone MUST NOT expose a restricted task.
 - **FR-025**: Each new project upload MUST notify current project members other than
   the uploader once. Replacement and metadata edits MUST NOT generate new-upload notices.
+  For project uploads and shares, notification failures MUST NOT undo a completed
+  document operation or access grant. The initiating user MUST see success with an
+  explicit notification warning. Pending deliveries MUST survive application restart
+  and be retried automatically without duplicating successful deliveries; access MUST
+  be rechecked before delivery so retries do not expose documents to former recipients.
 - **FR-026**: The dashboard MUST show the current user's five newest non-deleted uploads,
   ordered by original upload time, and their total non-deleted upload count.
 - **FR-027**: Uploads, downloads, deletions, and shares MUST produce activity records
@@ -303,7 +359,9 @@ reports as an administrator and compare their totals with the recorded activity.
 
 - **Document**: Stable identity; title, description, category, tags, original filename,
   current file type and size, owner, original upload time, last modification time,
-  optional project, and protected content reference.
+  optional project, protected content reference, and current revision for detecting
+  conflicting changes. Lifecycle is active, deletion pending, then permanently removed;
+  deletion pending cannot transition back to active.
 - **Document Share**: Document, granting owner, recipient user or department, and grant
   time; confers read-only access and does not change document ownership.
 - **Task Document Link**: Association between a task and an eligible document in the
@@ -331,6 +389,11 @@ reports as an administrator and compare their totals with the recorded activity.
   mutation, and read-only recipient mutation is denied with zero content disclosures.
 - **SC-006**: Every tested interrupted upload, failed save, rejected replacement, and
   cancelled deletion preserves existing documents and never reports false success.
+  For each pair of simultaneous edits, replacements, or deletions based on the same
+  revision, only the first valid change succeeds; the stale operation reports a
+  conflict and does not alter the accepted result.
+  Every injected deletion-cleanup failure blocks access immediately, remains visibly
+  pending across restart, and reaches completed status only after cleanup succeeds.
 - **SC-007**: All defined user journeys can be demonstrated without internet access
   after setup, and every upload/replacement demonstration clearly identifies simulated
   scanning rather than claiming real malware protection.
@@ -371,9 +434,10 @@ reports as an administrator and compare their totals with the recorded activity.
   changing category alone never changes permissions.
 - Dates are displayed in the user's local time; date filters include both selected
   calendar days. Original upload date is distinct from replacement/modification time.
-- Share editing/revocation is not part of this initial release; permanent document
-  deletion removes its grants. Department membership changes still apply immediately
-  on subsequent access checks.
+- Share editing/revocation is not part of this initial release; accepted document
+  deletion immediately disables all grants and completed deletion removes their active
+  references. Department membership changes still apply immediately on subsequent
+  access checks.
 - Downloads, previews, and report counts concern successful completed operations;
   failed and denied attempts remain separately identifiable in activity.
 - Representative users and a local performance test environment will be agreed and
