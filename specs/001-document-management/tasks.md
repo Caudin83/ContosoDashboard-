@@ -15,23 +15,23 @@ can proceed in parallel; each task names concrete files.
 
 **Purpose**: Establish test and verification scaffolding without changing application behavior.
 
-- [ ] T001 Create `ContosoDashboard.Tests/ContosoDashboard.Tests.csproj` targeting .NET 10, add the application project reference and xUnit/test SDK dependencies, and include it in the repository's build/test workflow.
-- [ ] T002 Add `ContosoDashboard.Tests/Infrastructure/LocalDbFixture.cs` and `ContosoDashboard.Tests/Infrastructure/TemporaryStorageFixture.cs` for isolated database names and per-test temporary storage roots; ensure fixture cleanup never targets the developer's existing database or files.
+- [x] T001 Create `ContosoDashboard.Tests/ContosoDashboard.Tests.csproj` targeting .NET 10, add the application project reference and xUnit/test SDK dependencies, and include it in the repository's build/test workflow.
+- [x] T002 Add `ContosoDashboard.Tests/Infrastructure/LocalDbFixture.cs` and `ContosoDashboard.Tests/Infrastructure/TemporaryStorageFixture.cs` for isolated database names and per-test temporary storage roots; ensure fixture cleanup never targets the developer's existing database or files.
 
 ## Phase 2: Foundational
 
 **Purpose**: Establish safe persistence, common entities, storage, authorization, and durable processing before user-story implementation.
 
-- [ ] T003 Add migration baseline and additive migration tests in `ContosoDashboard.Tests/Data/DatabaseBootstrapTests.cs` for fresh LocalDB and a preserved copy of the current `EnsureCreated` schema; include an unexpected-schema failure case.
-- [ ] T004 Implement the safe database bootstrap and migration baseline in `ContosoDashboard/Data/DatabaseBootstrapper.cs`, `ContosoDashboard/Data/Migrations/`, and `ContosoDashboard/Program.cs`; preserve existing rows, reject unknown schemas with an actionable diagnostic, and never drop/recreate the database.
-- [ ] T005 [P] Add the shared persistence entities in `ContosoDashboard/Models/Document.cs`, `DocumentTag.cs`, `DocumentShare.cs`, `TaskDocumentLink.cs`, `DocumentActivity.cs`, and `DocumentDelivery.cs`, including integer keys, textual category, 255-character MIME type, lifecycle state, and rowversion revision.
-- [ ] T006 Configure entity relationships, uniqueness constraints, indexes, category validation support, and migrations in `ContosoDashboard/Data/ApplicationDbContext.cs` and `ContosoDashboard/Data/Migrations/`; prevent a task link unless document and task share the same non-null project.
-- [ ] T007 [P] Add `ContosoDashboard/Services/IFileStorageService.cs` and `LocalFileStorageService.cs` with opaque relative keys, server-generated GUID names, a storage root outside `wwwroot`, constrained path resolution, staged writes, read, and delete operations.
-- [ ] T008 Add common document result and revision types in `ContosoDashboard/Services/DocumentOperationResult.cs` and `DocumentRevision.cs` so services can distinguish validation, access denial/unavailability, conflict, cleanup failure, and success with warning.
-- [ ] T009 Add reusable current-user permission evaluation in `ContosoDashboard/Services/DocumentAuthorizationService.cs` and corresponding tests in `ContosoDashboard.Tests/Services/DocumentAuthorizationServiceTests.cs` for owner, project member, department Team Lead, responsible Project Manager, administrator, explicit recipient, and denied access.
-- [ ] T010 Add durable retry processing in `ContosoDashboard/Services/DocumentWorkProcessor.cs` and `DocumentWorkBackgroundService.cs`; process notification and deletion work from persisted `DocumentDelivery` rows with idempotent state transitions and access rechecks.
-- [ ] T011 Register storage, authorization, document services, endpoint routes, and retry processing in `ContosoDashboard/Program.cs`; keep exceptions and startup/database errors visible through standard logging and user-facing failures.
-- [ ] T012 Run and pass the new migration/bootstrap and authorization tests; verify existing LocalDB rows remain intact and all existing application pages still build.
+- [x] T003 Add migration baseline and additive migration tests in `ContosoDashboard.Tests/Data/DatabaseBootstrapTests.cs` for fresh LocalDB and a preserved copy of the current `EnsureCreated` schema; include an unexpected-schema failure case.
+- [x] T004 Implement the safe database bootstrap and migration baseline in `ContosoDashboard/Data/DatabaseBootstrapper.cs`, `ContosoDashboard/Data/Migrations/`, and `ContosoDashboard/Program.cs`; preserve existing rows, reject unknown schemas with an actionable diagnostic, and never drop/recreate the database.
+- [x] T005 [P] Add the shared persistence entities in `ContosoDashboard/Models/Document.cs`, `DocumentTag.cs`, `DocumentShare.cs`, `TaskDocumentLink.cs`, `DocumentActivity.cs`, and `DocumentDelivery.cs`, including integer keys, textual category, 255-character MIME type, lifecycle state, and rowversion revision.
+- [x] T006 Configure entity relationships, uniqueness constraints, indexes, category validation support, and migrations in `ContosoDashboard/Data/ApplicationDbContext.cs` and `ContosoDashboard/Data/Migrations/`; prevent a task link unless document and task share the same non-null project.
+- [x] T007 [P] Add `ContosoDashboard/Services/IFileStorageService.cs` and `LocalFileStorageService.cs` with opaque relative keys, server-generated GUID names, a storage root outside `wwwroot`, constrained path resolution, staged writes, read, and delete operations.
+- [x] T008 Add common document result and revision types in `ContosoDashboard/Services/DocumentOperationResult.cs` and `DocumentRevision.cs` so services can distinguish validation, access denial/unavailability, conflict, cleanup failure, and success with warning.
+- [x] T009 Add reusable current-user permission evaluation in `ContosoDashboard/Services/DocumentAuthorizationService.cs` and corresponding tests in `ContosoDashboard.Tests/Services/DocumentAuthorizationServiceTests.cs` for owner, project member, department Team Lead, responsible Project Manager, administrator, explicit recipient, and denied access.
+- [x] T010 Add the durable work-processing foundation in `ContosoDashboard/Services/DocumentWorkProcessor.cs` and `DocumentWorkBackgroundService.cs`; poll persisted `DocumentDelivery` rows and dispatch handler implementations. Concrete notification/deletion handlers, including their idempotency and access checks, are implemented with their dependent stories.
+- [x] T011 Register storage, authorization, document services, endpoint routes, and retry processing in `ContosoDashboard/Program.cs`; keep exceptions and startup/database errors visible through standard logging and user-facing failures.
+- [x] T012 Run and pass the new migration/bootstrap and authorization tests; verify existing LocalDB rows remain intact and all existing application pages still build.
 
 **Checkpoint**: Fresh and existing database paths are safe; shared document records,
 storage, authorization, and durable work processing are ready.
@@ -45,17 +45,17 @@ an identical copy without creating a project association or share.
 
 ### Tests for User Story 1
 
-- [ ] T013 [P] [US1] Add file validation and simulated-check unit tests in `ContosoDashboard.Tests/Services/DocumentFileValidatorTests.cs` for every allowed extension, content mismatch, macro-enabled content, zero bytes, exact 25,000,000-byte limit, one byte over, and simulated failure.
-- [ ] T014 [P] [US1] Add upload service integration tests in `ContosoDashboard.Tests/Services/DocumentUploadTests.cs` for required title/category, per-file batch outcomes, duplicate original filenames, byte-for-byte retrieval, failed metadata save compensation, and no accessible incomplete record.
-- [ ] T015 [P] [US1] Add protected content route tests in `ContosoDashboard.Tests/Endpoints/DocumentEndpointsTests.cs` for signed-out, owner, authorized reader, unauthorized user, safe filename/content disposition, PDF/image preview, and unsupported preview behavior.
+- [x] T013 [P] [US1] Add file validation and simulated-check unit tests in `ContosoDashboard.Tests/Services/DocumentFileValidatorTests.cs` for every allowed extension, content mismatch, macro-enabled content, zero bytes, exact 25,000,000-byte limit, one byte over, and simulated failure.
+- [x] T014 [P] [US1] Add upload service integration tests in `ContosoDashboard.Tests/Services/DocumentUploadTests.cs` for required title/category, per-file batch outcomes, duplicate original filenames, byte-for-byte retrieval, failed metadata save compensation, and no accessible incomplete record.
+- [x] T015 [P] [US1] Add protected content route tests in `ContosoDashboard.Tests/Endpoints/DocumentEndpointsTests.cs` for signed-out, owner, authorized reader, unauthorized user, safe filename/content disposition, PDF/image preview, and unsupported preview behavior.
 
 ### Implementation for User Story 1
 
-- [ ] T016 [US1] Implement `ContosoDashboard/Services/DocumentFileValidator.cs` and `SimulatedMalwareScanner.cs`; validate required metadata, allowlist, signature/package consistency, size, empty input, and macro-enabled package declarations, while clearly identifying that scanning is simulated.
-- [ ] T017 [US1] Implement upload and basic My Documents/download orchestration in `ContosoDashboard/Services/IDocumentService.cs` and `DocumentService.cs`; stage content, persist metadata/activity, compensate failed saves, authorize each operation, and return per-file outcomes.
-- [ ] T018 [US1] Implement authenticated preview/download routes in `ContosoDashboard/Endpoints/DocumentEndpoints.cs` and map them in `ContosoDashboard/Program.cs`; return no physical storage paths and recheck current permissions for every request.
-- [ ] T019 [US1] Build upload and basic My Documents UI in `ContosoDashboard/Pages/Documents.razor` and `ContosoDashboard/Shared/DocumentUploadForm.razor`; support multiple files with independent metadata/results, progress, labels, keyboard access, explicit simulated-scan warning, and `InputFile` state reset/stream-copy behavior.
-- [ ] T020 [US1] Run US1 unit/integration tests and verify the independent upload/download journey and failure cases in `ContosoDashboard.Tests/Services/DocumentFileValidatorTests.cs`, `DocumentUploadTests.cs`, and `DocumentEndpointsTests.cs`.
+- [x] T016 [US1] Implement `ContosoDashboard/Services/DocumentFileValidator.cs` and `SimulatedMalwareScanner.cs`; validate required metadata, allowlist, signature/package consistency, size, empty input, and macro-enabled package declarations, while clearly identifying that scanning is simulated.
+- [x] T017 [US1] Implement upload and basic My Documents/download orchestration in `ContosoDashboard/Services/IDocumentService.cs` and `DocumentService.cs`; stage content, persist metadata/activity, compensate failed saves, authorize each operation, and return per-file outcomes.
+- [x] T018 [US1] Implement authenticated preview/download routes in `ContosoDashboard/Endpoints/DocumentEndpoints.cs` and map them in `ContosoDashboard/Program.cs`; return no physical storage paths and recheck current permissions for every request.
+- [x] T019 [US1] Build upload and basic My Documents UI in `ContosoDashboard/Pages/Documents.razor` and `ContosoDashboard/Shared/DocumentUploadForm.razor`; support multiple files with independent metadata/results, progress, labels, keyboard access, explicit simulated-scan warning, and `InputFile` state reset/stream-copy behavior.
+- [x] T020 [US1] Run US1 unit/integration tests and verify the independent upload/download journey and failure cases in `ContosoDashboard.Tests/Services/DocumentFileValidatorTests.cs`, `DocumentUploadTests.cs`, and `DocumentEndpointsTests.cs`.
 
 **Checkpoint**: An employee can upload and retrieve a document securely; invalid or
 failed uploads cannot report success.

@@ -1,0 +1,366 @@
+@using ContosoDashboard.Models
+@using ContosoDashboard.Services
+@using Microsoft.AspNetCore.Components.Forms
+@inject IDocumentService DocumentService
+@inject IProjectService ProjectService
+
+<div class="alert alert-warning" role="status">
+    File checking is simulated for training only. No real malware detection or safety guarantee is provided.
+    Upload trusted training files only.
+</div>
+
+<section class="card mb-4" aria-labelledby="upload-heading">
+    <div class="card-header">
+        <h2 id="upload-heading" class="h5 mb-0">Upload documents</h2>
+    </div>
+    <div class="card-body">
+        <label for="document-files" class="form-label">Choose one or more files</label>
+        <InputFile id="document-files"
+                   @key="_inputFileKey"
+                   OnChange="SelectFiles"
+                   multiple
+                   accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.jpg,.jpeg,.png"
+                   class="form-control" />
+        <div class="form-text">
+            PDF, Office documents, text, JPEG, or PNG; maximum 25,000,000 bytes per file.
+        </div>
+
+        @if (pendingUploads.Count > 0)
+        {
+            <div class="mt-4">
+                @foreach (var upload in pendingUploads)
+                {
+                    <article class="border rounded p-3 mb-3" @key="upload">
+                        <div class="d-flex justify-content-between align-items-start gap-3">
+                            <div>
+                                <h3 class="h6 mb-1">@upload.FileName</h3>
+                                <p class="small text-muted mb-2">
+                                    @FormatFileSize(upload.FileSize)
+                                    @if (!string.IsNullOrWhiteSpace(upload.BrowserContentType))
+                                    {
+                                        <span> · @upload.BrowserContentType</span>
+                                    }
+                                </p>
+                            </div>
+                            <button type="button"
+                                    class="btn btn-outline-secondary btn-sm"
+                                    aria-label="Remove @upload.FileName from upload list"
+                                    disabled="@isUploading"
+                                    @onclick="() => RemoveUpload(upload)">
+                                Remove
+                            </button>
+                        </div>
+
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label" for="@($"title-{upload.Id}")">Document title <span aria-hidden="true">*</span></label>
+                                <InputText id="@($"title-{upload.Id}")"
+                                           class="form-control"
+                                           maxlength="255"
+                                           @bind-Value="upload.Title" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="@($"category-{upload.Id}")">Category <span aria-hidden="true">*</span></label>
+                                <InputSelect id="@($"category-{upload.Id}")"
+                                             class="form-select"
+                                             @bind-Value="upload.Category">
+                                    @foreach (var category in Categories)
+                                    {
+                                        <option value="@category">@category</option>
+                                    }
+                                </InputSelect>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="@($"project-{upload.Id}")">Associated project (optional)</label>
+                                <InputSelect id="@($"project-{upload.Id}")"
+                                             class="form-select"
+                                             @bind-Value="upload.ProjectId">
+                                    <option value="">Personal / no project</option>
+                                    @foreach (var project in projects)
+                                    {
+                                        <option value="@project.ProjectId">@project.Name</option>
+                                    }
+                                </InputSelect>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="@($"tags-{upload.Id}")">Tags (comma-separated, optional)</label>
+                                <InputText id="@($"tags-{upload.Id}")"
+                                           class="form-control"
+                                           @bind-Value="upload.TagsText" />
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label" for="@($"description-{upload.Id}")">Description (optional)</label>
+                                <InputTextArea id="@($"description-{upload.Id}")"
+                                               class="form-control"
+                                               maxlength="2000"
+                                               @bind-Value="upload.Description" />
+                            </div>
+                        </div>
+
+                        @if (upload.Progress.HasValue)
+                        {
+                            <div class="progress mt-3"
+                                 role="progressbar"
+                                 aria-label="Reading @upload.FileName"
+                                 aria-valuemin="0"
+                                 aria-valuemax="100"
+                                 aria-valuenow="@upload.Progress.Value">
+                                <div class="progress-bar" style="width: @($"{upload.Progress.Value}%")">
+                                    @upload.Progress.Value%
+                                </div>
+                            </div>
+                        }
+                        else if (upload.IsSaving)
+                        {
+                            <div class="mt-3" role="status">
+                                <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                                Saving @upload.FileName…
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(upload.Error))
+                        {
+                            <div class="alert alert-danger mt-3 mb-0" role="alert">@upload.Error</div>
+                        }
+                        else if (!string.IsNullOrWhiteSpace(upload.Status))
+                        {
+                            <p class="mt-3 mb-0" role="status">@upload.Status</p>
+                        }
+                    </article>
+                }
+            </div>
+
+            <button type="button"
+                    class="btn btn-primary"
+                    disabled="@isUploading"
+                    @onclick="UploadSelectedAsync">
+                @(isUploading ? "Uploading…" : "Upload selected files")
+            </button>
+        }
+    </div>
+</section>
+
+@code {
+    private static readonly string[] Categories =
+    [
+        "Project Documents",
+        "Team Resources",
+        "Personal Files",
+        "Reports",
+        "Presentations",
+        "Other"
+    ];
+
+    private readonly List<PendingUpload> pendingUploads = [];
+    private List<Project> projects = [];
+    private bool isUploading;
+    private int _inputFileKey;
+
+    [Parameter, EditorRequired]
+    public int CurrentUserId { get; set; }
+
+    [Parameter]
+    public EventCallback OnUploaded { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        projects = CurrentUserId > 0
+            ? await ProjectService.GetUserProjectsAsync(CurrentUserId)
+            : [];
+    }
+
+    private void SelectFiles(InputFileChangeEventArgs eventArgs)
+    {
+        pendingUploads.Clear();
+        foreach (var browserFile in eventArgs.GetMultipleFiles(int.MaxValue))
+        {
+            var fileName = browserFile.Name;
+            var fileSize = browserFile.Size;
+            var browserContentType = browserFile.ContentType;
+            var upload = new PendingUpload
+            {
+                BrowserFile = browserFile,
+                FileName = fileName,
+                FileSize = fileSize,
+                BrowserContentType = browserContentType,
+                Title = Path.GetFileNameWithoutExtension(fileName),
+                Category = "Other"
+            };
+            if (fileSize > DocumentFileValidator.MaximumFileSizeBytes)
+            {
+                upload.Error = "Files must be no larger than 25,000,000 bytes (25 MB).";
+            }
+
+            pendingUploads.Add(upload);
+        }
+    }
+
+    private async Task UploadSelectedAsync()
+    {
+        if (isUploading || CurrentUserId <= 0)
+        {
+            return;
+        }
+
+        isUploading = true;
+        var completedUpload = false;
+        try
+        {
+            foreach (var upload in pendingUploads.Where(item => !item.IsCompleted))
+            {
+                upload.Error = null;
+                upload.Progress = null;
+                upload.IsSaving = false;
+
+                byte[] content;
+                if (upload.RetryContent is not null)
+                {
+                    content = upload.RetryContent;
+                }
+                else if (upload.BrowserFile is not null)
+                {
+                    if (upload.FileSize > DocumentFileValidator.MaximumFileSizeBytes)
+                    {
+                        upload.Error = "Files must be no larger than 25,000,000 bytes (25 MB).";
+                        continue;
+                    }
+
+                    try
+                    {
+                        content = await CopyBrowserFileAsync(upload);
+                    }
+                    catch (IOException)
+                    {
+                        upload.Error = "The selected file could not be read. Select it again and retry.";
+                        upload.BrowserFile = null;
+                        continue;
+                    }
+                }
+                else
+                {
+                    upload.Error = "Select this file again before retrying.";
+                    continue;
+                }
+
+                upload.IsSaving = true;
+                await InvokeAsync(StateHasChanged);
+                using var contentStream = new MemoryStream(content, writable: false);
+                var request = new UploadDocumentRequest(
+                    upload.Title,
+                    upload.Description,
+                    upload.Category,
+                    upload.ProjectId,
+                    upload.TagsText
+                        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                upload.RetryContent = content;
+                DocumentOperationResult<DocumentListItem> result;
+                try
+                {
+                    result = await DocumentService.UploadAsync(
+                        request,
+                        upload.FileName,
+                        contentStream,
+                        upload.FileSize,
+                        CurrentUserId);
+                }
+                finally
+                {
+                    upload.IsSaving = false;
+                }
+
+                upload.Progress = null;
+                if (result.Succeeded)
+                {
+                    upload.Status = "Upload complete.";
+                    upload.IsCompleted = true;
+                    upload.RetryContent = null;
+                    completedUpload = true;
+                }
+                else
+                {
+                    upload.Error = result.Message ?? "The upload failed. Review the file and try again.";
+                }
+            }
+
+            if (completedUpload)
+            {
+                await OnUploaded.InvokeAsync();
+            }
+        }
+        finally
+        {
+            isUploading = false;
+            if (completedUpload)
+            {
+                _inputFileKey++;
+            }
+        }
+    }
+
+    private async Task<byte[]> CopyBrowserFileAsync(PendingUpload upload)
+    {
+        var browserFile = upload.BrowserFile
+            ?? throw new InvalidOperationException("The selected browser file is no longer available.");
+        var fileName = browserFile.Name;
+        var fileSize = browserFile.Size;
+        var contentType = browserFile.ContentType;
+        upload.FileName = fileName;
+        upload.FileSize = fileSize;
+        upload.BrowserContentType = contentType;
+
+        using var memoryStream = new MemoryStream();
+        var buffer = new byte[81920];
+        await using (var fileStream = browserFile.OpenReadStream(
+            DocumentFileValidator.MaximumFileSizeBytes))
+        {
+            while (true)
+            {
+                var bytesRead = await fileStream.ReadAsync(buffer);
+                if (bytesRead == 0)
+                {
+                    break;
+                }
+
+                if (memoryStream.Length + bytesRead > DocumentFileValidator.MaximumFileSizeBytes)
+                {
+                    throw new IOException("The file exceeds the configured upload limit.");
+                }
+
+                await memoryStream.WriteAsync(buffer.AsMemory(0, bytesRead));
+                upload.Progress = fileSize == 0
+                    ? 100
+                    : (int)Math.Min(100, memoryStream.Length * 100 / fileSize);
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+
+        upload.BrowserFile = null;
+        upload.Progress = 100;
+        return memoryStream.ToArray();
+    }
+
+    private void RemoveUpload(PendingUpload upload) => pendingUploads.Remove(upload);
+
+    private static string FormatFileSize(long bytes) =>
+        bytes < 1024 ? $"{bytes} B" : $"{bytes / 1024d:N1} KB";
+
+    private sealed class PendingUpload
+    {
+        public Guid Id { get; } = Guid.NewGuid();
+        public IBrowserFile? BrowserFile { get; set; }
+        public string FileName { get; set; } = string.Empty;
+        public string BrowserContentType { get; set; } = string.Empty;
+        public long FileSize { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string Category { get; set; } = "Other";
+        public string? Description { get; set; }
+        public int? ProjectId { get; set; }
+        public string TagsText { get; set; } = string.Empty;
+        public byte[]? RetryContent { get; set; }
+        public int? Progress { get; set; }
+        public bool IsSaving { get; set; }
+        public string? Status { get; set; }
+        public string? Error { get; set; }
+        public bool IsCompleted { get; set; }
+    }
+}

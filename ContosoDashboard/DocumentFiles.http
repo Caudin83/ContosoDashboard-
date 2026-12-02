@@ -1,0 +1,10 @@
+@baseUrl = http://localhost:5000
+
+### Download an authorized document (sign in first; send the auth cookie if using a REST client)
+GET {{baseUrl}}/documents/1/download
+
+### Preview an authorized PDF or image (sign in first; send the auth cookie if using a REST client)
+GET {{baseUrl}}/documents/1/preview
+
+### Missing or inaccessible document (expected 404 without disclosing document metadata)
+GET {{baseUrl}}/documents/2147483647/download

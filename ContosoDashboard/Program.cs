@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ContosoDashboard.Data;
 using ContosoDashboard.Services;
+using ContosoDashboard.Endpoints;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Components.Authorization;
 
@@ -9,6 +10,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 builder.Services.AddRazorPages();
 builder.Services.AddServerSideBlazor();
+builder.Services.AddOpenApi();
 
 // Add authentication state provider for Blazor
 builder.Services.AddScoped<AuthenticationStateProvider, CustomAuthenticationStateProvider>();
@@ -43,26 +45,31 @@ builder.Services.AddScoped<ITaskService, TaskService>();
 builder.Services.AddScoped<IProjectService, ProjectService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
+builder.Services.AddScoped<IDocumentAuthorizationService, DocumentAuthorizationService>();
+builder.Services.AddScoped<IFileStorageService, LocalFileStorageService>();
+builder.Services.AddScoped<IDocumentService, DocumentService>();
+builder.Services.AddSingleton<DocumentFileValidator>();
+builder.Services.AddSingleton<ISimulatedMalwareScanner, SimulatedMalwareScanner>();
+builder.Services.AddScoped<IDocumentWorkProcessor, DocumentWorkProcessor>();
+builder.Services.AddHostedService<DocumentWorkBackgroundService>();
 
 // Add HttpContextAccessor for accessing user claims
 builder.Services.AddHttpContextAccessor();
 
 var app = builder.Build();
 
-// Initialize database
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
+
+// Initialize or safely upgrade the local database without discarding existing data.
 using (var scope = app.Services.CreateScope())
 {
-    var services = scope.ServiceProvider;
-    try
-    {
-        var context = services.GetRequiredService<ApplicationDbContext>();
-        context.Database.EnsureCreated(); // For development - use migrations in production
-    }
-    catch (Exception ex)
-    {
-        var logger = services.GetRequiredService<ILogger<Program>>();
-        logger.LogError(ex, "An error occurred creating the database.");
-    }
+    var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<DatabaseBootstrapper>>();
+    var databaseBootstrapper = new DatabaseBootstrapper(context, logger);
+    await databaseBootstrapper.InitializeAsync();
 }
 
 // Configure the HTTP request pipeline.
@@ -106,6 +113,11 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapBlazorHub();
+app.MapDocumentEndpoints();
 app.MapFallbackToPage("/_Host");
 
 app.Run();
+
+public partial class Program
+{
+}
